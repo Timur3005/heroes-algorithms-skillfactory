@@ -3,10 +3,14 @@ import com.battle.heroes.army.Unit;
 import com.battle.heroes.army.programs.PrintBattleLog;
 import com.battle.heroes.army.programs.Program;
 import com.battle.heroes.army.programs.computer.ComputerArcherProgram;
+import com.battle.heroes.army.programs.computer.ComputerKnightProgram;
 import com.battle.heroes.army.programs.user.UserArcherProgram;
+import com.battle.heroes.army.programs.user.UserKnightProgram;
 import com.battle.heroes.util.GameSpeedUtil;
 import programs.GeneratePresetImpl;
 import programs.SimulateBattleImpl;
+import programs.SuitableForAttackUnitsFinderImpl;
+import programs.UnitTargetPathFinderImpl;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -27,6 +31,8 @@ public class ArmyAlgorithmsTest {
         continuesAfterMovementWithoutATarget();
         skipsTurnsAgainstAnEliminatedArmy();
         delegatesDamageToGamePrograms();
+        retriesMeleeWhenAReachableTargetExists();
+        stopsWhenOneSideHasNoLegalTarget();
         System.out.println("ArmyAlgorithmsTest passed");
     }
 
@@ -171,6 +177,47 @@ public class ArmyAlgorithmsTest {
 
         check(attackers.equals(List.of(player, computer, player)) && player.getHealth() == 6 && !computer.isAlive(),
                 "Real game programs apply damage and declare casualties");
+    }
+
+    private static void retriesMeleeWhenAReachableTargetExists() throws InterruptedException {
+        Unit knight = template("Knight", 10, 5, 50);
+        knight.setxCoordinate(26);
+        Unit computer = template("Archer", 5, 2, 20);
+        Army playerArmy = new Army(List.of(knight));
+        Army computerArmy = new Army(List.of(computer));
+        var pathFinder = new UnitTargetPathFinderImpl();
+        List<Unit> selectedTargets = new ArrayList<>();
+        List<String> computerTurns = new ArrayList<>();
+        knight.setProgram(new UserKnightProgram(knight, playerArmy, computerArmy, new GameSpeedUtil(0),
+                new SuitableForAttackUnitsFinderImpl(), (attacker, target, units) -> {
+                    selectedTargets.add(target);
+                    return selectedTargets.size() == 1 ? List.of() : pathFinder.getTargetPath(attacker, target, units);
+                }));
+        installTurn(computer, computerTurns, () -> null);
+
+        new SimulateBattleImpl().simulate(playerArmy, computerArmy);
+
+        check(selectedTargets.equals(List.of(computer, computer)) && computerTurns.size() == 1 && !computer.isAlive(),
+                "A failed melee attempt is retried when the battlefield has a reachable target");
+    }
+
+    private static void stopsWhenOneSideHasNoLegalTarget() throws InterruptedException {
+        Unit player = template("Knight", 30, 30, 50);
+        player.setxCoordinate(23);
+        Unit computer = template("Knight", 30, 30, 50);
+        computer.setxCoordinate(2);
+        Army players = new Army(List.of(player));
+        Army computers = new Army(List.of(computer));
+        var targetFinder = new SuitableForAttackUnitsFinderImpl();
+        var pathFinder = new UnitTargetPathFinderImpl();
+        var speed = new GameSpeedUtil(0);
+        player.setProgram(new UserKnightProgram(player, players, computers, speed, targetFinder, pathFinder));
+        computer.setProgram(new ComputerKnightProgram(computer, computers, players, speed, targetFinder, pathFinder));
+
+        new SimulateBattleImpl().simulate(players, computers);
+
+        check(player.getHealth() == 30 && computer.getHealth() == 30,
+                "The battle ends when one side has no unit with a legal turn");
     }
 
     private static Unit template(String type, int health, int attack, int cost) {

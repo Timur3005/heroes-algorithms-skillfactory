@@ -3,15 +3,30 @@ package programs;
 import com.battle.heroes.army.Army;
 import com.battle.heroes.army.Unit;
 import com.battle.heroes.army.programs.PrintBattleLog;
+import com.battle.heroes.army.programs.Program;
 import com.battle.heroes.army.programs.SimulateBattle;
+import com.battle.heroes.army.programs.computer.ComputerKnightProgram;
+import com.battle.heroes.army.programs.computer.ComputerPikemanProgram;
+import com.battle.heroes.army.programs.computer.ComputerSwordsmanProgram;
+import com.battle.heroes.army.programs.user.UserKnightProgram;
+import com.battle.heroes.army.programs.user.UserPikemanProgram;
+import com.battle.heroes.army.programs.user.UserSwordsmanProgram;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 public class SimulateBattleImpl implements SimulateBattle {
     private static final Comparator<Unit> ATTACK_ORDER = Comparator.comparingInt(Unit::getBaseAttack).reversed();
+    private static final Set<Class<? extends Program>> PLAYER_MELEE_PROGRAMS =
+            Set.of(UserKnightProgram.class, UserPikemanProgram.class, UserSwordsmanProgram.class);
+    private static final Set<Class<? extends Program>> COMPUTER_MELEE_PROGRAMS =
+            Set.of(ComputerKnightProgram.class, ComputerPikemanProgram.class, ComputerSwordsmanProgram.class);
+
+    private final SuitableForAttackUnitsFinderImpl suitableUnitsFinder = new SuitableForAttackUnitsFinderImpl();
+    private final UnitTargetPathFinderImpl pathFinder = new UnitTargetPathFinderImpl();
 
     // The game injects this field by name.
     private PrintBattleLog printBattleLog;
@@ -24,6 +39,15 @@ public class SimulateBattleImpl implements SimulateBattle {
         computerUnits.removeIf(unit -> !unit.isAlive());
 
         while (!playerUnits.isEmpty() && !computerUnits.isEmpty()) {
+            List<Unit> battlefield = new ArrayList<>(playerUnits);
+            battlefield.addAll(computerUnits);
+            boolean playerMeleeCanMove = hasReachableMeleeTarget(playerUnits, computerUnits, battlefield, true);
+            boolean computerMeleeCanMove = hasReachableMeleeTarget(computerUnits, playerUnits, battlefield, false);
+            if ((!playerMeleeCanMove && allKnownMelee(playerUnits, PLAYER_MELEE_PROGRAMS))
+                    || (!computerMeleeCanMove && allKnownMelee(computerUnits, COMPUTER_MELEE_PROGRAMS))) {
+                return;
+            }
+
             playerUnits.sort(ATTACK_ORDER);
             computerUnits.sort(ATTACK_ORDER);
             List<UnitState> playerState = captureState(playerUnits);
@@ -44,7 +68,9 @@ public class SimulateBattleImpl implements SimulateBattle {
 
             playerUnits.removeIf(unit -> !unit.isAlive());
             computerUnits.removeIf(unit -> !unit.isAlive());
-            if (playerState.equals(captureState(playerUnits)) && computerState.equals(captureState(computerUnits))) {
+            // A randomly selected blocked target does not make a reachable attack impossible.
+            if (playerState.equals(captureState(playerUnits)) && computerState.equals(captureState(computerUnits))
+                    && !playerMeleeCanMove && !computerMeleeCanMove) {
                 return;
             }
         }
@@ -64,6 +90,32 @@ public class SimulateBattleImpl implements SimulateBattle {
             return target != null && target != attacker && !target.isAlive();
         }
         return false;
+    }
+
+    private static boolean allKnownMelee(List<Unit> units, Set<Class<? extends Program>> meleePrograms) {
+        return units.stream().allMatch(unit -> meleePrograms.contains(unit.getProgram().getClass()));
+    }
+
+    private boolean hasReachableMeleeTarget(List<Unit> attackers, List<Unit> defenders,
+                                            List<Unit> battlefield, boolean leftArmyTarget) {
+        Set<Class<? extends Program>> meleePrograms = leftArmyTarget ? PLAYER_MELEE_PROGRAMS : COMPUTER_MELEE_PROGRAMS;
+        List<Unit> meleeAttackers = attackers.stream()
+                .filter(unit -> unit.getBaseAttack() > 0 && meleePrograms.contains(unit.getProgram().getClass()))
+                .toList();
+        if (meleeAttackers.isEmpty()) {
+            return false;
+        }
+
+        int firstColumn = leftArmyTarget ? 0 : 24;
+        List<List<Unit>> defendersByColumn = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        for (Unit defender : defenders) {
+            int column = defender.getxCoordinate() - firstColumn;
+            if (column >= 0 && column < defendersByColumn.size()) {
+                defendersByColumn.get(column).add(defender);
+            }
+        }
+        List<Unit> targets = suitableUnitsFinder.getSuitableUnits(defendersByColumn, leftArmyTarget);
+        return pathFinder.canReachAny(meleeAttackers, targets, battlefield);
     }
 
     private static List<UnitState> captureState(List<Unit> units) {

@@ -1,8 +1,9 @@
+package programs;
+
 import com.battle.heroes.army.Unit;
 import com.battle.heroes.army.programs.Edge;
-import programs.SuitableForAttackUnitsFinderImpl;
-import programs.UnitTargetPathFinderImpl;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -12,6 +13,7 @@ public class BoardAlgorithmsTest {
         allowsDiagonalStepsAcrossCorpses();
         findsShortestDetour();
         handlesUnreachableAndCoincidentEndpoints();
+        detectsAnyReachableTarget();
         System.out.println("BoardAlgorithmsTest passed");
     }
 
@@ -80,6 +82,24 @@ public class BoardAlgorithmsTest {
         List<Edge> path = finder.getTargetPath(start, start, blockade);
         check(path.size() == 1, "A zero-step path contains its only cell");
         checkPosition(path.get(0), 26, 20);
+    }
+
+    private static void detectsAnyReachableTarget() {
+        UnitTargetPathFinderImpl finder = new UnitTargetPathFinderImpl();
+        Unit attacker = unit(26, 20);
+        Unit sealedTarget = unit(0, 0);
+        Unit openTarget = unit(24, 18);
+        List<Unit> attackers = List.of(attacker);
+        List<Unit> targets = List.of(sealedTarget, openTarget);
+        List<Unit> units = new ArrayList<>(List.of(attacker, sealedTarget, openTarget,
+                unit(0, 1), unit(1, 0), unit(1, 1)));
+
+        check(finder.getTargetPath(attacker, sealedTarget, units).isEmpty(),
+                "A local blockade seals the first target");
+        check(finder.canReachAny(attackers, targets, units), "A different target is reachable");
+
+        units.addAll(List.of(unit(25, 19), unit(25, 20), unit(26, 19)));
+        check(!finder.canReachAny(attackers, targets, units), "No target is within reach of the sealed attacker");
     }
 
     private static Unit unit(int x, int y) {

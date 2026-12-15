@@ -21,9 +21,8 @@ javac --release 17 -encoding UTF-8 -cp "$library" -d "$scratch/classes" src/prog
   jar --create --no-manifest --date=2026-01-01T00:00:00Z --file "$scratch/obf.jar" programs/*.class
 )
 javac --release 17 -encoding UTF-8 -cp "$scratch/obf.jar:$library" -d "$scratch/tests" tests/*Test.java
-for test in tests/*Test.java; do
-  name=${test##*/}
-  java -ea -cp "$scratch/tests:$scratch/obf.jar:$library" "${name%.java}"
-done
+test_classpath="$scratch/tests:$scratch/obf.jar:$library"
+java -ea -cp "$test_classpath" ArmyAlgorithmsTest
+java -ea -cp "$test_classpath" programs.BoardAlgorithmsTest
 mv "$scratch/obf.jar" build/obf.jar
 printf '%s\n' 'Готово: build/obf.jar'
