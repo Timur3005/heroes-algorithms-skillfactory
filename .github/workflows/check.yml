@@ -1,0 +1,22 @@
+name: Проверка алгоритмов Heroes
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash build.sh
+      - run: cmp artifact/obf.jar build/obf.jar
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heroes-algorithms
+          path: build/obf.jar
