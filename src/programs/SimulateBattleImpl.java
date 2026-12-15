@@ -58,10 +58,10 @@ public class SimulateBattleImpl implements SimulateBattle {
             Iterator<Unit> computers = computerUnits.iterator();
 
             while (players.hasNext() || computers.hasNext()) {
-                if (takeTurn(players) && --remainingComputers == 0) {
+                if (takeTurn(players) && (--remainingComputers == 0 || anySideBlocked(playerUnits, computerUnits))) {
                     return;
                 }
-                if (takeTurn(computers) && --remainingPlayers == 0) {
+                if (takeTurn(computers) && (--remainingPlayers == 0 || anySideBlocked(playerUnits, computerUnits))) {
                     return;
                 }
             }
@@ -94,6 +94,17 @@ public class SimulateBattleImpl implements SimulateBattle {
 
     private static boolean allKnownMelee(List<Unit> units, Set<Class<? extends Program>> meleePrograms) {
         return units.stream().allMatch(unit -> meleePrograms.contains(unit.getProgram().getClass()));
+    }
+
+    private boolean anySideBlocked(List<Unit> playerUnits, List<Unit> computerUnits) {
+        List<Unit> players = playerUnits.stream().filter(Unit::isAlive).toList();
+        List<Unit> computers = computerUnits.stream().filter(Unit::isAlive).toList();
+        List<Unit> battlefield = new ArrayList<>(players);
+        battlefield.addAll(computers);
+        return (allKnownMelee(players, PLAYER_MELEE_PROGRAMS)
+                && !hasReachableMeleeTarget(players, computers, battlefield, true))
+                || (allKnownMelee(computers, COMPUTER_MELEE_PROGRAMS)
+                && !hasReachableMeleeTarget(computers, players, battlefield, false));
     }
 
     private boolean hasReachableMeleeTarget(List<Unit> attackers, List<Unit> defenders,

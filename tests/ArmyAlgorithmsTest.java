@@ -33,6 +33,7 @@ public class ArmyAlgorithmsTest {
         delegatesDamageToGamePrograms();
         retriesMeleeWhenAReachableTargetExists();
         stopsWhenOneSideHasNoLegalTarget();
+        stopsWhenLastReachableTargetFalls();
         System.out.println("ArmyAlgorithmsTest passed");
     }
 
@@ -218,6 +219,29 @@ public class ArmyAlgorithmsTest {
 
         check(player.getHealth() == 30 && computer.getHealth() == 30,
                 "The battle ends when one side has no unit with a legal turn");
+    }
+
+    private static void stopsWhenLastReachableTargetFalls() throws InterruptedException {
+        Unit player = template("Knight", 30, 5, 50);
+        player.setxCoordinate(24);
+        Unit front = template("Knight", 5, 5, 50);
+        front.setxCoordinate(2);
+        Unit other = template("Knight", 30, 5, 50);
+        other.setxCoordinate(3);
+        other.setyCoordinate(1);
+        Army players = new Army(List.of(player));
+        Army computers = new Army(List.of(front, other));
+        var targetFinder = new SuitableForAttackUnitsFinderImpl();
+        var pathFinder = new UnitTargetPathFinderImpl();
+        var speed = new GameSpeedUtil(0);
+        player.setProgram(new UserKnightProgram(player, players, computers, speed, targetFinder, pathFinder));
+        front.setProgram(new ComputerKnightProgram(front, computers, players, speed, targetFinder, pathFinder));
+        other.setProgram(new ComputerKnightProgram(other, computers, players, speed, targetFinder, pathFinder));
+
+        new SimulateBattleImpl().simulate(players, computers);
+
+        check(!front.isAlive() && other.isAlive() && player.getHealth() == 30,
+                "Once the last reachable target falls, the battle ends before the counterattack");
     }
 
     private static Unit template(String type, int health, int attack, int cost) {
